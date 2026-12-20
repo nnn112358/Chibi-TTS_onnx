@@ -21,7 +21,7 @@ import numpy as np  # noqa: E402
 import onnxruntime as ort  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 import chibi_onnx  # noqa: E402
 
@@ -71,7 +71,7 @@ def main():
     tts = chibi_onnx.ChibiTTS(models_dir, args.threads)
     load_s = time.perf_counter() - t0
 
-    orig_vocode = chibi_onnx.vocode
+    orig_vocode = chibi_onnx.vocoder.vocode
     vocoder_times: list[float] = []
 
     def timed_vocode(*vargs):
@@ -86,7 +86,7 @@ def main():
             yield chunk
         vocoder_times.append(elapsed)
 
-    chibi_onnx.vocode = timed_vocode
+    chibi_onnx.vocoder.vocode = timed_vocode
 
     rows = []
     for text in TEXTS:

@@ -3,8 +3,13 @@ models/
 models_int8/
 *.onnx
 
-# Generated audio & Python cache
+# Generated audio & Python artifacts
 *.wav
 __pycache__/
 *.pyc
+*.egg-info/
+.venv/
+uv.lock
+build/
+dist/
 .DS_Store

@@ -2,7 +2,7 @@
 
 日本語 TTS [chibi-tts](https://github.com/simulacra-inc/chibi-tts)（24 kHz、`yamato` / `mio`）と読み・アクセント推定 [chibi-yomi](https://github.com/simulacra-inc/chibi-yomi) を **onnxruntime と numpy だけ** で動かす最小推論実装です。推論時に PyTorch や公式パッケージは不要です。
 
-- **2 ファイルで完結**: 推論に必要なコードは `chibi_onnx.py` と `chibi_text.py` のみ。
+- **最小依存**: 推論時の依存は `onnxruntime` と `numpy` のみ。
 - **fp32 / int8 (`MatMulNBits`) 対応**: 4 本の ONNX（fp32: 61 MB / int8: 19 MB）で動作。
 - **省メモリ設計**: Attention の 64 行分割（ONNX `Scan`）＋ 64 フレーム単位のストリーミングボコーダにより、長文でも $O(T^2)$ のメモリ増加を回避。
 - **高速・高精度**: CPU 1 スレッドで実時間の **65×**（読み含め **54×**）、PyTorch 版と読み全件一致・波形 SNR 最小 41 dB（int8 は公式 GGUF 基準で最小 45 dB）。
@@ -17,14 +17,13 @@
 
 ```sh
 # fp32
-uv run --no-project --with onnxruntime --with numpy \
-  python chibi_onnx.py "今日はとてもいい天気ですね。" -o out.wav
+uv run chibi-tts "今日はとてもいい天気ですね。" -o out.wav
 
 # int8
-uv run --no-project --with onnxruntime --with numpy \
-  python chibi_onnx.py "今日はとてもいい天気ですね。" --int8 -o out_int8.wav
+uv run chibi-tts "今日はとてもいい天気ですね。" --int8 -o out_int8.wav
 ```
 
+`PYTHONPATH=src python -m chibi_onnx ...` でも実行できます。  
 オプション: `--voice yamato|mio`, `--speed`, `--pitch-shift`, `--pitch-range`, `--seed`, `--threads`, `--int8`, `--stream`, `--low-memory`
 
 ### Python API
@@ -46,20 +45,27 @@ for chunk in tts.speak_stream("おはようございます。", voice="yamato"):
 ## 構成
 
 ```text
-Chibi-TTS_for_onnxruntime/
-├── chibi_onnx.py           # 推論本体（ONNX 呼び出し・フレーム展開・ボコーダ・CLI）
-├── chibi_text.py           # テキスト正規化・文分割・かな → 音素・無声化（標準ライブラリのみ）
+Chibi-TTS_onnx/
+├── pyproject.toml              # パッケージ・CLI 定義 (chibi-tts)
+├── src/
+│   └── chibi_onnx/
+│       ├── __init__.py         # 公開 API
+│       ├── __main__.py         # python -m chibi_onnx
+│       ├── cli.py              # CLI エントリポイント
+│       ├── engine.py           # ONNX 推論エンジン本体 (ChibiTTS)
+│       ├── vocoder.py          # 乱数 (torch.randn 互換) + STFT ボコーダ + WAV 保存
+│       └── text.py             # テキスト正規化・文分割・音素化・無声化
 ├── tools/
-│   ├── export_onnx.py      # 公式 PyTorch 重み → models/ (fp32 ONNX 4 本)
-│   ├── quantize_onnx.py    # models/ + 公式 int8 GGUF → models_int8/ (MatMulNBits)
-│   ├── verify.py           # PyTorch 実装との読み・波形一致検証
-│   └── bench.py            # 推論速度・最大 RSS ベンチマーク
+│   ├── export_onnx.py          # 公式 PyTorch 重み → models/ (fp32 ONNX 4 本)
+│   ├── quantize_onnx.py        # models/ + 公式 int8 GGUF → models_int8/ (MatMulNBits)
+│   ├── verify.py               # PyTorch 実装との読み・波形一致検証
+│   └── bench.py                # 推論速度・最大 RSS ベンチマーク
 └── docs/
     └── memory_vs_length.png
 ```
 
 処理パイプライン:
-`テキスト` → `yomi_reader.onnx`（かな） → `yomi_accent.onnx`（アクセント） → `chibi_text.py`（音素・無声化） → `tts_encoder.onnx`（継続長） → `numpy`（フレーム展開） → `tts_decoder.onnx`（F0・ケプストラム） → `numpy`（STFT Source-Filter ボコーダ） → `24 kHz 波形`
+`テキスト` → `yomi_reader.onnx`（かな） → `yomi_accent.onnx`（アクセント） → `text.py`（音素・無声化） → `tts_encoder.onnx`（継続長） → `numpy`（フレーム展開） → `tts_decoder.onnx`（F0・ケプストラム） → `vocoder.py`（STFT Source-Filter ボコーダ） → `24 kHz 波形`
 
 ---
 

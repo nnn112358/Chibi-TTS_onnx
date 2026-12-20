@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chibi-onnx"
+version = "0.1.0"
+description = "Minimal Japanese TTS (chibi-tts + chibi-yomi, 24 kHz) running on ONNX Runtime and NumPy"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "onnxruntime",
+]
+
+[project.scripts]
+chibi-tts = "chibi_onnx.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
