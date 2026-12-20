@@ -5,7 +5,7 @@
 - **出力**: 24 kHz、声は `yamato` と `mio` の 2 種類
 - **モデル**: fp32（61 MB）と int8（19 MB）
 - **速度**: CPU 1 スレッドで実時間の約 54 倍（fp32、読み推定込み）
-- **メモリ**: 約 29 秒の 1 文でも最大 212 MiB（fp32）/ 160 MiB（int8）
+- **メモリ**: 約 29 秒の 1 文でも最大 209 MiB（fp32）/ 160 MiB（int8）
 - **精度**: PyTorch 版と読みが一致し、波形の SNR は 41 dB 以上（[検証](#検証)）
 
 ## セットアップ
@@ -167,7 +167,7 @@ tools/
 ## 関連リポジトリ
 
 - [simulacra-inc/chibi-tts](https://github.com/simulacra-inc/chibi-tts)、[simulacra-inc/chibi-yomi](https://github.com/simulacra-inc/chibi-yomi): 元のモデルとコード（Apache License 2.0）
-- [Chibi-TTS_ncnn](https://github.com/nnn112358/Chibi-TTS_ncnn): C++17 + ncnn による超軽量実装（最大 29〜51 MiB）
+- [Chibi-TTS_ncnn](https://github.com/nnn112358/Chibi-TTS_ncnn): C++17 + ncnn による超軽量・高速実装（6 文 32 MiB、最小 RTF 0.0059）
 - [Chibi-TTS_for_M5CoreP4X](https://github.com/nnn112358/Chibi-TTS_for_M5CoreP4X): M5Stack CoreP4X（ESP32-P4）向けの C++17 実装
 
 ## ライセンス
