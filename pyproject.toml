@@ -19,4 +19,4 @@ dependencies = [
 chibi-tts = "chibi_onnx.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["python"]

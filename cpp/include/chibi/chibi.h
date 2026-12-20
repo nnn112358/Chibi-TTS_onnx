@@ -1,5 +1,5 @@
 // Author: @nnn112358
-// Chibi-TTS_ncnn の同名ファイルのコピー。このリポジトリでは include/net.h が ncnn の代わりになり、Net は onnxruntime のセッションを持つ。
+// Chibi-TTS_ncnn の同名ファイルのコピー。このリポジトリでは cpp/include/net.h が ncnn の代わりになり、Net は onnxruntime のセッションを持つ。
 // chibi-tts（日本語 TTS, 24 kHz）を ncnn だけで動かす。Python も onnxruntime も要らない。
 //
 // 流れ: 文 → [reader] かな → [accent] アクセント → layer 1（音素とピッチ）→ 無声化 → [encoder] 長さ → フレームに展開

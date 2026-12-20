@@ -1,5 +1,5 @@
 # Author: @nnn112358
-# cmake -S cpp -B cpp/build && cmake --build cpp/build -j   -> cpp/build/chibi
+# cmake -S cpp -B build && cmake --build build -j   -> build/chibi
 # onnxruntime の公式配布物（Linux x64 / aarch64）を自動で取得する。手元のものを使う場合: -DORT_ROOT=/path/to/onnxruntime-linux-x64-1.32.0
 cmake_minimum_required(VERSION 3.18)
 project(chibi_onnx_cpp CXX)

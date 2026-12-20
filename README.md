@@ -98,14 +98,14 @@ onnxruntime の C++ API で同じモデルを動かす版です。実行時に P
 
 ```sh
 # onnxruntime 1.32.0 の公式配布物（Linux x64 / aarch64）を自動で取得してビルド
-cmake -S cpp -B cpp/build && cmake --build cpp/build -j
-# 手元の onnxruntime を使う場合: cmake -S cpp -B cpp/build -DORT_ROOT=/path/to/onnxruntime-linux-x64-1.32.0
+cmake -S cpp -B build && cmake --build build -j
+# 手元の onnxruntime を使う場合: cmake -S cpp -B build -DORT_ROOT=/path/to/onnxruntime-linux-x64-1.32.0
 
 # C++ 版が読む config.tsv を、モデルフォルダの config.json から作る（初回だけ）
 uv run --no-project python tools/make_config_tsv.py models
 uv run --no-project python tools/make_config_tsv.py models_int8
 
-cpp/build/chibi "今日はとてもいい天気ですね。" -o out.wav --models models_int8 --threads 4
+build/chibi "今日はとてもいい天気ですね。" -o out.wav --models models_int8 --threads 4
 ```
 
 オプションは `--voice`、`--speed`、`--pitch-shift`、`--pitch-range`、`--seed`、`--threads`、`--stream` です（`chibi` だけで一覧を表示）。`--integer` は ncnn 版の名残で、この版では効きません。C++ 版と Python 版の出力は、読みが一致し、波形もほぼ同じです（onnxruntime の計算順の違いで、実行ごとに最下位 1 ビットが変わることがあります）。
@@ -182,7 +182,14 @@ int8 版を検証するときは、末尾に `--models models_int8 --int8` を�
 ## ファイル構成
 
 ```text
-src/chibi_onnx/
+cpp/
+├── CMakeLists.txt      ビルド設定（onnxruntime を自動で取得）
+├── include/net.h       ncnn の <net.h> の代わり（Net = onnxruntime のセッション）
+├── include/chibi/      chibi.h（Chibi-TTS_ncnn からのコピー）
+└── src/
+    ├── chibi.cpp       推論本体（onnxruntime C++ API）
+    └── text.cpp・vocoder.cpp・main.cpp・tables.h  Chibi-TTS_ncnn からのコピー
+python/chibi_onnx/
 ├── cli.py              CLI（chibi-tts コマンド）
 ├── engine.py           推論本体（ChibiTTS）
 ├── text.py             正規化・文分割・音素化・無声化
@@ -193,13 +200,6 @@ tools/
 ├── verify.py           PyTorch 版との一致検証
 ├── bench.py            速度と最大 RSS の測定
 └── make_config_tsv.py  models/config.json → models/config.tsv（C++ 版用）
-cpp/
-├── CMakeLists.txt      ビルド設定（onnxruntime を自動で取得）
-├── include/net.h       ncnn の <net.h> の代わり（Net = onnxruntime のセッション）
-├── include/chibi/      chibi.h（Chibi-TTS_ncnn からのコピー）
-└── src/
-    ├── chibi.cpp       推論本体（onnxruntime C++ API）
-    └── text.cpp・vocoder.cpp・main.cpp・tables.h  Chibi-TTS_ncnn からのコピー
 ```
 
 ## 関連リポジトリ

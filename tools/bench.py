@@ -22,7 +22,7 @@ import numpy as np  # noqa: E402
 import onnxruntime as ort  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "python"))
 
 import chibi_onnx  # noqa: E402
 
