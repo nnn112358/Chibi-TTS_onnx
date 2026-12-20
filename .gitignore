@@ -1,0 +1,10 @@
+# Exported / quantized ONNX models (generated from official chibi-weights)
+models/
+models_int8/
+*.onnx
+
+# Generated audio & Python cache
+*.wav
+__pycache__/
+*.pyc
+.DS_Store
