@@ -7,6 +7,7 @@
 - **速度**: CPU 1 スレッドで実時間の約 54 倍（fp32、読み推定込み）
 - **メモリ**: 約 29 秒の 1 文でも最大 209 MiB（fp32）/ 160 MiB（int8）
 - **精度**: PyTorch 版と読みが一致し、波形の SNR は 41 dB 以上（[検証](#検証)）
+- **C++ 版**: Python を使わない onnxruntime C++ API 版もあります（[`cpp/`](#c-版cpp)）。メモリは Python 版より約 34 MiB 少なくなります
 
 ## セットアップ
 
@@ -91,6 +92,24 @@ for chunk in tts.speak_stream("おはようございます。", voice="yamato"):
 
 既定のモデルの場所は、このリポジトリ直下の `models/` と `models_int8/` です。別の場所に置く場合は `ChibiTTS("/path/to/models")` のように指定してください。
 
+### C++ 版（`cpp/`）
+
+onnxruntime の C++ API で同じモデルを動かす版です。実行時に Python は要りません。文字処理・ボコーダ・コマンドの C++ ソースは [Chibi-TTS_ncnn](https://github.com/nnn112358/Chibi-TTS_ncnn) のものをコピーし、`include/net.h` を ncnn の代わりに置いています。ビルドには CMake 3.18 以上、C++17 コンパイラ、OpenMP が必要です。
+
+```sh
+# onnxruntime 1.32.0 の公式配布物（Linux x64 / aarch64）を自動で取得してビルド
+cmake -S cpp -B cpp/build && cmake --build cpp/build -j
+# 手元の onnxruntime を使う場合: cmake -S cpp -B cpp/build -DORT_ROOT=/path/to/onnxruntime-linux-x64-1.32.0
+
+# C++ 版が読む config.tsv を、モデルフォルダの config.json から作る（初回だけ）
+uv run --no-project python cpp/make_config_tsv.py models
+uv run --no-project python cpp/make_config_tsv.py models_int8
+
+cpp/build/chibi "今日はとてもいい天気ですね。" -o out.wav --models models_int8 --threads 4
+```
+
+オプションは `--voice`、`--speed`、`--pitch-shift`、`--pitch-range`、`--seed`、`--threads`、`--stream` です（`chibi` だけで一覧を表示）。`--integer` は ncnn 版の名残で、この版では効きません。C++ 版と Python 版の出力は、読みが一致し、波形もほぼ同じです（onnxruntime の計算順の違いで、実行ごとに最下位 1 ビットが変わることがあります）。
+
 ## 性能（ncnn との同一条件比較）
 
 Intel Core i9-12900H、1 スレッド、onnxruntime 1.32、numpy 2.5、声 `yamato` での同一条件比較です（生データ: [docs/bench_onnx_vs_ncnn.json](docs/bench_onnx_vs_ncnn.json)）。
@@ -107,6 +126,17 @@ Intel Core i9-12900H、1 スレッド、onnxruntime 1.32、numpy 2.5、声 `yama
 ![ONNX Runtime vs ncnn 同一条件比較（消費メモリ・RTF）](docs/memory_vs_length.png)
 
 速度・省メモリ重視なら C++17 版の [Chibi-TTS_ncnn](https://github.com/nnn112358/Chibi-TTS_ncnn)、Python 環境での手軽な組み込みや fp32 基準推論には本リポジトリ（ONNX Runtime）が適しています。
+
+Python 版と C++ 版を、別の日に同じ条件（Intel Core i9-12900H、6 文 15.4 秒、読み＋声合成の合計、1 回の慣らし＋5 回の中央値 × 3 プロセスの中央値）で比べた結果です。上の表とは測定日が違うため、値は少しずれます。
+
+| 実装 | 1 スレッド（時間 / RTF） | 4 スレッド（時間 / RTF） | 最大 RSS（6 文 / 28.2 秒の 1 文、1 スレッド） |
+| --- | ---: | ---: | ---: |
+| Python fp32 | 289 ms / 0.0188 | 402 ms / 0.0261 | 147 / 195 MiB |
+| Python int8 | 295 ms / 0.0192 | 380 ms / 0.0247 | 107 / 154 MiB |
+| C++ fp32 | 218 ms / 0.0142 | **200 ms / 0.0130** | 113 / 178 MiB |
+| C++ int8 | 250 ms / 0.0162 | 206 ms / 0.0134 | **73 / 98 MiB** |
+
+C++ 版は、メモリが Python 版より約 34 MiB（長文では 17〜56 MiB）少なく、4 スレッドでは時間が約半分です。Python 版の 4 スレッドは、プロセスごとのばらつきが大きく出ました（252〜399 ms）。
 
 手元の環境では次のコマンドで測定できます。`--int8` を付けると int8 版を測ります。
 
@@ -162,6 +192,14 @@ tools/
 ├── quantize_onnx.py    models/ + 公式 int8 GGUF → models_int8/
 ├── verify.py           PyTorch 版との一致検証
 └── bench.py            速度と最大 RSS の測定
+cpp/
+├── CMakeLists.txt      ビルド設定（onnxruntime を自動で取得）
+├── make_config_tsv.py  models/config.json → models/config.tsv
+├── include/net.h       ncnn の <net.h> の代わり（Net = onnxruntime のセッション）
+├── include/chibi/      chibi.h（Chibi-TTS_ncnn からのコピー）
+└── src/
+    ├── chibi.cpp       推論本体（onnxruntime C++ API）
+    └── text.cpp・vocoder.cpp・main.cpp・tables.h  Chibi-TTS_ncnn からのコピー
 ```
 
 ## 関連リポジトリ
