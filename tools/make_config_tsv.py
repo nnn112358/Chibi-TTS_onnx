@@ -1,8 +1,8 @@
 # Author: @nnn112358
 """C++ 版が読む config.tsv を、モデルフォルダの config.json から作る（標準ライブラリのみ）。
 
-  python cpp/make_config_tsv.py models        # models/config.tsv
-  python cpp/make_config_tsv.py models_int8
+  python tools/make_config_tsv.py models        # models/config.tsv
+  python tools/make_config_tsv.py models_int8
 
 中身と並びは Chibi-TTS_ncnn の tools/convert.py が作る config.tsv と同じ。
 """

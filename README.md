@@ -102,8 +102,8 @@ cmake -S cpp -B cpp/build && cmake --build cpp/build -j
 # 手元の onnxruntime を使う場合: cmake -S cpp -B cpp/build -DORT_ROOT=/path/to/onnxruntime-linux-x64-1.32.0
 
 # C++ 版が読む config.tsv を、モデルフォルダの config.json から作る（初回だけ）
-uv run --no-project python cpp/make_config_tsv.py models
-uv run --no-project python cpp/make_config_tsv.py models_int8
+uv run --no-project python tools/make_config_tsv.py models
+uv run --no-project python tools/make_config_tsv.py models_int8
 
 cpp/build/chibi "今日はとてもいい天気ですね。" -o out.wav --models models_int8 --threads 4
 ```
@@ -191,10 +191,10 @@ tools/
 ├── export_onnx.py      公式の重み → models/
 ├── quantize_onnx.py    models/ + 公式 int8 GGUF → models_int8/
 ├── verify.py           PyTorch 版との一致検証
-└── bench.py            速度と最大 RSS の測定
+├── bench.py            速度と最大 RSS の測定
+└── make_config_tsv.py  models/config.json → models/config.tsv（C++ 版用）
 cpp/
 ├── CMakeLists.txt      ビルド設定（onnxruntime を自動で取得）
-├── make_config_tsv.py  models/config.json → models/config.tsv
 ├── include/net.h       ncnn の <net.h> の代わり（Net = onnxruntime のセッション）
 ├── include/chibi/      chibi.h（Chibi-TTS_ncnn からのコピー）
 └── src/
