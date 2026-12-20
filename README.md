@@ -1,117 +1,172 @@
 # Chibi-TTS for ONNX Runtime
 
-日本語 TTS [chibi-tts](https://github.com/simulacra-inc/chibi-tts)（24 kHz、`yamato` / `mio`）と読み・アクセント推定 [chibi-yomi](https://github.com/simulacra-inc/chibi-yomi) を **onnxruntime と numpy だけ** で動かす最小推論実装です。推論時に PyTorch や公式パッケージは不要です。
+日本語 TTS [chibi-tts](https://github.com/simulacra-inc/chibi-tts) と、読み・アクセント推定 [chibi-yomi](https://github.com/simulacra-inc/chibi-yomi) を、**`onnxruntime` と `numpy` だけ**で動かす推論実装です。推論時に PyTorch や公式パッケージは要りません。
 
-- **最小依存**: 推論時の依存は `onnxruntime` と `numpy` のみ。
-- **fp32 / int8 (`MatMulNBits`) 対応**: 4 本の ONNX（fp32: 61 MB / int8: 19 MB）で動作。
-- **省メモリ設計**: Attention の 64 行分割（ONNX `Scan`）＋ 64 フレーム単位のストリーミングボコーダにより、長文でも $O(T^2)$ のメモリ増加を回避。
-- **高速・高精度**: CPU 1 スレッドで実時間の **65×**（読み含め **54×**）、PyTorch 版と読み全件一致・波形 SNR 最小 41 dB（int8 は公式 GGUF 基準で最小 45 dB）。
+- **出力**: 24 kHz、声は `yamato` と `mio` の 2 種類
+- **モデル**: fp32（61 MB）と int8（19 MB）
+- **速度**: CPU 1 スレッドで実時間の約 54 倍（fp32、読み推定込み）
+- **メモリ**: 約 29 秒の 1 文でも最大 212 MiB（fp32）/ 160 MiB（int8）
+- **精度**: PyTorch 版と読みが一致し、波形の SNR は 41 dB 以上（[検証](#検証)）
 
----
+## セットアップ
 
-## 使い方
+[uv](https://docs.astral.sh/uv/) と Python 3.10 以上が必要です。ONNX モデルはリポジトリに含まれないため、初回だけ公式の重みから変換します。PyTorch を使うのは、この変換と検証のときだけです。
 
-事前に [モデルの準備](#モデルの準備) で `models/`（または `models_int8/`）を生成してください。
-
-### CLI
+### 1. ソースと重みを取得
 
 ```sh
-# fp32
-uv run chibi-tts "今日はとてもいい天気ですね。" -o out.wav
+git clone https://github.com/nnn112358/Chibi-TTS_onnx
+cd Chibi-TTS_onnx
 
-# int8
-uv run chibi-tts "今日はとてもいい天気ですね。" --int8 -o out_int8.wav
+# 変換に使う公式ソース
+git clone https://github.com/simulacra-inc/chibi-tts ../chibi-src/chibi-tts
+git clone https://github.com/simulacra-inc/chibi-yomi ../chibi-src/chibi-yomi
+
+# 公式の重み（*.gguf は int8 版を作る場合のみ必要）
+uvx --from huggingface_hub hf download simulacra-inc/chibi-tts \
+  config.json model.safetensors chibi-runtime/chibi-tts-int8.gguf \
+  --local-dir ../chibi-weights/tts
+uvx --from huggingface_hub hf download simulacra-inc/chibi-yomi \
+  config.json model.safetensors words.tsv chibi-runtime/chibi-yomi-int8.gguf \
+  --local-dir ../chibi-weights/yomi
 ```
 
-`PYTHONPATH=src python -m chibi_onnx ...` でも実行できます。  
-オプション: `--voice yamato|mio`, `--speed`, `--pitch-shift`, `--pitch-range`, `--seed`, `--threads`, `--int8`, `--stream`, `--low-memory`
-
-### Python API
-
-```python
-from chibi_onnx import ChibiTTS, MODELS_INT8, write_wav
-
-tts = ChibiTTS()                     # int8 版は ChibiTTS(MODELS_INT8)
-wave = tts.speak("おはようございます。", voice="mio")
-write_wav("out.wav", wave, tts.sample_rate)
-
-# ストリーミング出力（float32、最大約 0.68 s ずつ）
-for chunk in tts.speak_stream("おはようございます。", voice="yamato"):
-    ...
-```
-
----
-
-## 構成
-
-```text
-Chibi-TTS_onnx/
-├── pyproject.toml              # パッケージ・CLI 定義 (chibi-tts)
-├── src/
-│   └── chibi_onnx/
-│       ├── __init__.py         # 公開 API
-│       ├── __main__.py         # python -m chibi_onnx
-│       ├── cli.py              # CLI エントリポイント
-│       ├── engine.py           # ONNX 推論エンジン本体 (ChibiTTS)
-│       ├── vocoder.py          # 乱数 (torch.randn 互換) + STFT ボコーダ + WAV 保存
-│       └── text.py             # テキスト正規化・文分割・音素化・無声化
-├── tools/
-│   ├── export_onnx.py          # 公式 PyTorch 重み → models/ (fp32 ONNX 4 本)
-│   ├── quantize_onnx.py        # models/ + 公式 int8 GGUF → models_int8/ (MatMulNBits)
-│   ├── verify.py               # PyTorch 実装との読み・波形一致検証
-│   └── bench.py                # 推論速度・最大 RSS ベンチマーク
-└── docs/
-    └── memory_vs_length.png
-```
-
-処理パイプライン:
-`テキスト` → `yomi_reader.onnx`（かな） → `yomi_accent.onnx`（アクセント） → `text.py`（音素・無声化） → `tts_encoder.onnx`（継続長） → `numpy`（フレーム展開） → `tts_decoder.onnx`（F0・ケプストラム） → `vocoder.py`（STFT Source-Filter ボコーダ） → `24 kHz 波形`
-
----
-
-## モデルの準備
-
-### 1. fp32 モデル（`models/`）
-
-[chibi-tts](https://github.com/simulacra-inc/chibi-tts) / [chibi-yomi](https://github.com/simulacra-inc/chibi-yomi) を `/path/to/repos/` に clone し、Hugging Face の公式重みを `/path/to/chibi-weights/{tts,yomi}` に配置して実行します。
+### 2. fp32 モデルを作る（`models/`）
 
 ```sh
 uv run --no-project --python 3.12 \
   --with torch==2.12.0 --with numpy --with safetensors --with onnx --with onnxscript \
-  python tools/export_onnx.py --repos /path/to/repos --weights /path/to/chibi-weights
+  python tools/export_onnx.py --repos ../chibi-src --weights ../chibi-weights
 ```
 
-### 2. int8 モデル（`models_int8/`、任意）
+### 3. int8 モデルを作る（`models_int8/`、任意）
 
-公式 GGUF（`chibi-tts-int8.gguf`, `chibi-yomi-int8.gguf`）を `<weights>/{tts,yomi}/chibi-runtime/` に配置し、PyTorch なしで変換できます（onnxruntime 1.32.0 で確認）。
+手順 2 の `models/` を元に、公式 int8 GGUF の値を再量子化せずに移します。
 
 ```sh
 uv run --no-project --with onnx --with numpy \
-  python tools/quantize_onnx.py --weights /path/to/chibi-weights
+  python tools/quantize_onnx.py --weights ../chibi-weights
 ```
 
----
+int8 版は 8 bit の `MatMulNBits` を使うため、新しめの onnxruntime が必要です（1.32.0 で確認）。
 
-## 性能とメモリ
+## 使い方
 
-Intel Core i9-12900H、CPU 1 スレッド、onnxruntime 1.32 + numpy 2.5、声 `yamato`。
+### CLI
 
-| 項目 | fp32 | int8 (`MatMulNBits`) |
+```sh
+uv run chibi-tts "今日はとてもいい天気ですね。" -o out.wav
+uv run chibi-tts "今日はとてもいい天気ですね。" --int8 --voice mio -o out_int8.wav
+```
+
+| オプション | 既定値 | 内容 |
+| --- | --- | --- |
+| `-o`, `--output` | `out.wav` | 出力 WAV のパス |
+| `--voice` | `yamato` | 声（`yamato` / `mio`） |
+| `--speed` | `1.0` | 話速（0.25〜4.0） |
+| `--pitch-shift` | `0.0` | 声の高さ（log F0 に加算。0.058 で約半音） |
+| `--pitch-range` | `1.0` | 抑揚の倍率（0.0〜3.0） |
+| `--seed` | `0` | 乱数シード |
+| `--int8` | – | `models_int8/` を使う |
+| `--models` | `models/` | モデルのディレクトリを指定する |
+| `--threads` | `0` | スレッド数（0 は自動） |
+| `--stream` | – | 波形を逐次書き出す（ピーク正規化なし） |
+| `--low-memory` | – | 空きメモリをすぐ OS に返す（Linux glibc 専用。長文では遅くなる） |
+
+### Python API
+
+```python
+from chibi_onnx import ChibiTTS, write_wav
+
+tts = ChibiTTS()  # int8 版は ChibiTTS(MODELS_INT8)。MODELS_INT8 も chibi_onnx から import できる
+wave = tts.speak("おはようございます。", voice="mio")  # float32 の numpy 配列
+write_wav("out.wav", wave, tts.sample_rate)
+
+# ストリーミング: 波形ブロック（最大約 0.7 秒）を順に受け取る
+for chunk in tts.speak_stream("おはようございます。", voice="yamato"):
+    ...
+```
+
+`speak` と `speak_stream` は、`speed`、`pitch_shift`、`pitch_range`、`seed` も受け取ります。長いテキストは自動で分割して合成します。
+
+既定のモデルの場所は、このリポジトリ直下の `models/` と `models_int8/` です。別の場所に置く場合は `ChibiTTS("/path/to/models")` のように指定してください。
+
+## 性能
+
+Intel Core i9-12900H、1 スレッド、onnxruntime 1.32、numpy 2.5、声 `yamato` での測定値です。
+
+| 項目 | fp32 | int8 |
 | --- | ---: | ---: |
-| モデル合計サイズ（4 本） | 61 MB | 19 MB |
-| 6 文（音声 15.4 s）合成時間 | 238 ms（**65×**） | 261 ms（**59×**） |
-| 読み（chibi-yomi）込み | 284 ms（**54×**） | 300 ms（**51×**） |
-| モデル読み込み後 RSS | 137 MiB | 93 MiB |
-| 合成時最大 RSS（1.7 s / 29.3 s） | 146 / 212 MiB | 103 / 160 MiB |
+| モデルサイズ（ONNX 4 本） | 61 MB | 19 MB |
+| 合成時間（6 文、音声 15.4 秒） | 238 ms（65 倍速） | 261 ms（59 倍速） |
+| 合成時間 + 読み推定 | 284 ms（54 倍速） | 300 ms（51 倍速） |
+| RSS: モデル読み込み後 | 137 MiB | 93 MiB |
+| RSS: 1.7 秒の文の合成中（最大） | 146 MiB | 103 MiB |
+| RSS: 29.3 秒の文の合成中（最大） | 212 MiB | 160 MiB |
 
 ![1 文の長さと消費メモリ](docs/memory_vs_length.png)
 
-- **省メモリの仕組み**: Attention は `tools/export_onnx.py` で 64 行ずつの `Scan` に分割して $T \times T$ の中間領域を削減し、ボコーダも 64 フレーム単位で処理。さらに onnxruntime の CPU メモリアリーナを無効化して作業領域を都度返却します。
-- **検証・計測**: `tools/verify.py`（PyTorch 版との一致確認）、`tools/bench.py`（速度・RSS 計測）。
+手元の環境では次のコマンドで測定できます。`--int8` を付けると int8 版を測ります。
 
----
+```sh
+uv run python tools/bench.py
+```
 
-## 関連リポジトリ・ライセンス
+## しくみ
 
-- 関連: [Chibi-TTS_for_M5CoreP4X](https://github.com/nnn112358/Chibi-TTS_for_M5CoreP4X)（M5Stack CoreP4X / ESP32-P4 向け C++17 スタンドアロン実装）
-- 本リポジトリは Apache License 2.0（[LICENSE](LICENSE)）の下で公開しています。元のモデル・コードは [simulacra-inc/chibi-tts](https://github.com/simulacra-inc/chibi-tts)・[simulacra-inc/chibi-yomi](https://github.com/simulacra-inc/chibi-yomi)（Apache License 2.0）に基づきます。
+| 段階 | 実行 | 入力 → 出力 |
+| --- | --- | --- |
+| 読み | `yomi_reader.onnx` | 文字 → かな |
+| アクセント | `yomi_accent.onnx` | モーラ → アクセントの下がり目・句の境界・長音 |
+| 音素化 | `text.py` | かな → 音素とピッチ（無声化を含む） |
+| 継続長 | `tts_encoder.onnx` | 音素 → 隠れ状態とフレーム数 |
+| 展開 | `engine.py` | 音素単位 → フレーム単位 |
+| 韻律・音響 | `tts_decoder.onnx` | フレーム → F0 とケプストラム |
+| ボコーダ | `vocoder.py` | F0 とケプストラム → 24 kHz 波形 |
+
+長い文でもメモリを抑えるため、次の 3 点を変えています。
+
+- **Attention**: 64 行ずつ ONNX の `Scan` で計算し、T×T の中間データを一度に持たない
+- **ボコーダ**: 64 フレーム（約 0.7 秒）ずつ波形を生成する
+- **onnxruntime**: CPU メモリアリーナを無効にし、作業領域を抱え込まない
+
+## 検証
+
+`tools/verify.py` は、12 の文章 × 2 つの声 × 3 つの設定で、公式 PyTorch 実装と出力を比べます。
+
+| 対象 | 比較相手 | 読み・波形の長さ | 波形の SNR（最小） |
+| --- | --- | --- | ---: |
+| fp32 | PyTorch + 公式の重み | すべて一致 | 41 dB |
+| int8 | PyTorch + 公式 int8 GGUF | すべて一致 | 45 dB |
+
+```sh
+uv run --no-project --python 3.12 \
+  --with torch==2.12.0 --with numpy --with safetensors --with onnxruntime --with onnx \
+  python tools/verify.py --repos ../chibi-src --weights ../chibi-weights
+```
+
+int8 版を検証するときは、末尾に `--models models_int8 --int8` を付けます。
+
+## ファイル構成
+
+```text
+src/chibi_onnx/
+├── cli.py              CLI（chibi-tts コマンド）
+├── engine.py           推論本体（ChibiTTS）
+├── text.py             正規化・文分割・音素化・無声化
+└── vocoder.py          ボコーダ・乱数（torch.randn 互換）・WAV 書き出し
+tools/
+├── export_onnx.py      公式の重み → models/
+├── quantize_onnx.py    models/ + 公式 int8 GGUF → models_int8/
+├── verify.py           PyTorch 版との一致検証
+└── bench.py            速度と最大 RSS の測定
+```
+
+## 関連リポジトリ
+
+- [simulacra-inc/chibi-tts](https://github.com/simulacra-inc/chibi-tts)、[simulacra-inc/chibi-yomi](https://github.com/simulacra-inc/chibi-yomi): 元のモデルとコード（Apache License 2.0）
+- [Chibi-TTS_for_M5CoreP4X](https://github.com/nnn112358/Chibi-TTS_for_M5CoreP4X): M5Stack CoreP4X（ESP32-P4）向けの C++17 実装
+
+## ライセンス
+
+[Apache License 2.0](LICENSE)
