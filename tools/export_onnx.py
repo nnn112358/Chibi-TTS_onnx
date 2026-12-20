@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """chibi-tts / chibi-yomi の公式重みを ONNX 4 本へエクスポートする（初回のみ。PyTorch が必要）。
 
   uv run --no-project --python 3.12 \\

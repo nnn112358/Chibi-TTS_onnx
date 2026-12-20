@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """chibi-yomi / chibi-tts の推論用テキスト処理（標準ライブラリのみ）。
 
 以下の 2 ファイルから推論に必要な処理のみを抜粋・統合（Apache License 2.0, simulacra-inc）:

@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """chibi_onnx.py の推論速度と最大 RSS を測定する（標準 6 文、予熱 1 回 + 5 回の中央値）。
 
   uv run --no-project --with onnxruntime --with numpy python tools/bench.py

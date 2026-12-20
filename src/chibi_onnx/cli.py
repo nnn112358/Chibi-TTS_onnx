@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """chibi_onnx の CLI エントリポイント。"""
 import argparse
 from pathlib import Path

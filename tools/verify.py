@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """chibi_onnx.py と公式 PyTorch 実装の読み・波形一致を検証する（開発用）。
 
   uv run --no-project --python 3.12 \\

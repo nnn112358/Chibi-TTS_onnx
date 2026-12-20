@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """fp32 の ONNX（models/）に公式 int8 GGUF の重みを移し替え、models_int8/ を生成する（PyTorch 不要）。
 
   uv run --no-project --with onnx --with numpy \\

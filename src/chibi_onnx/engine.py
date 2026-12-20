@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """ONNX Runtime による ChibiTTS 推論エンジン本体。"""
 import ctypes
 import json

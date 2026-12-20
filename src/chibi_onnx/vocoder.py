@@ -1,3 +1,4 @@
+# Author: @nnn112358
 """torch.randn 互換乱数、ストリーミング Source-Filter ボコーダ、WAV 書き出し。"""
 import math
 import wave as wavfile
