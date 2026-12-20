@@ -170,6 +170,7 @@ tools/
 - [Chibi-TTS_ncnn](https://github.com/nnn112358/Chibi-TTS_ncnn): C++17 + ncnn による超軽量・高速実装（6 文 32 MiB、最小 RTF 0.0059）
 - [Chibi-TTS_for_M5CoreP4X](https://github.com/nnn112358/Chibi-TTS_for_M5CoreP4X): M5Stack CoreP4X（ESP32-P4）向けの C++17 実装
 
-## ライセンス
+## ライセンス・作者
 
-[Apache License 2.0](LICENSE)
+- Author: [@nnn112358](https://github.com/nnn112358)
+- License: [Apache License 2.0](LICENSE)
