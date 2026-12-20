@@ -91,20 +91,22 @@ for chunk in tts.speak_stream("おはようございます。", voice="yamato"):
 
 既定のモデルの場所は、このリポジトリ直下の `models/` と `models_int8/` です。別の場所に置く場合は `ChibiTTS("/path/to/models")` のように指定してください。
 
-## 性能
+## 性能（ncnn との同一条件比較）
 
-Intel Core i9-12900H、1 スレッド、onnxruntime 1.32、numpy 2.5、声 `yamato` での測定値です。
+Intel Core i9-12900H、1 スレッド、onnxruntime 1.32、numpy 2.5、声 `yamato` での同一条件比較です（生データ: [docs/bench_onnx_vs_ncnn.json](docs/bench_onnx_vs_ncnn.json)）。
 
-| 項目 | fp32 | int8 |
-| --- | ---: | ---: |
-| モデルサイズ（ONNX 4 本） | 61 MB | 19 MB |
-| 合成時間（6 文、音声 15.4 秒） | 238 ms（65 倍速） | 261 ms（59 倍速） |
-| 合成時間 + 読み推定 | 284 ms（54 倍速） | 300 ms（51 倍速） |
-| RSS: モデル読み込み後 | 137 MiB | 93 MiB |
-| RSS: 1.7 秒の文の合成中（最大） | 146 MiB | 103 MiB |
-| RSS: 29.3 秒の文の合成中（最大） | 212 MiB | 160 MiB |
+| 項目 | ONNX fp32 | ONNX int8 | *(比較)* ncnn int8 (`int=1`) | *(比較)* ncnn int8 (`int=2`) |
+| --- | ---: | ---: | ---: | ---: |
+| モデルサイズ | 61 MB | 19 MB | 17 MB | 17 MB |
+| 合成時間（6 文、音声 15.4 秒） | 238 ms（65 倍速） | 261 ms（59 倍速） | 205 ms（75 倍速） | **169 ms（91 倍速）** |
+| 合成時間 + 読み推定（6 文） | 284 ms（54 倍速） | 300 ms（51 倍速） | 242 ms（64 倍速） | **205 ms（75 倍速）** |
+| 短文 1.7 秒（合成時間 / 最大 RSS） | 27.5 ms（62 倍速） / 145 MiB | 29.3 ms（59 倍速） / 103 MiB | 22.4 ms（77 倍速） / **29 MiB** | **17.3 ms（100 倍速）** / 29 MiB |
+| 中文 13.2 秒（合成時間 / 最大 RSS） | 261.2 ms（51 倍速） / 168 MiB | **258.5 ms（51 倍速）** / 125 MiB | 275.3 ms（48 倍速） / **38 MiB** | 278.2 ms（48 倍速） / 39 MiB |
+| 長文 29.3 秒（合成時間 / 最大 RSS） | 797.3 ms（37 倍速） / 209 MiB | **794.3 ms（37 倍速）** / 160 MiB | 880.3 ms（33 倍速） / **51 MiB** | 900.2 ms（33 倍速） / 53 MiB |
 
-![1 文の長さと消費メモリ](docs/memory_vs_length.png)
+![ONNX Runtime vs ncnn 同一条件比較（消費メモリ・推論速度）](docs/memory_vs_length.png)
+
+短〜中文のレイテンシとメモリ（約 1/3〜1/4）では ncnn が有利ですが、20 秒超の超長文では ONNX Runtime（37 倍速）が ncnn（33 倍速）を約 1 割上回ります。
 
 手元の環境では次のコマンドで測定できます。`--int8` を付けると int8 版を測ります。
 
@@ -165,6 +167,7 @@ tools/
 ## 関連リポジトリ
 
 - [simulacra-inc/chibi-tts](https://github.com/simulacra-inc/chibi-tts)、[simulacra-inc/chibi-yomi](https://github.com/simulacra-inc/chibi-yomi): 元のモデルとコード（Apache License 2.0）
+- [Chibi-TTS_ncnn](https://github.com/nnn112358/Chibi-TTS_ncnn): C++17 + ncnn による超軽量実装（最大 29〜51 MiB）
 - [Chibi-TTS_for_M5CoreP4X](https://github.com/nnn112358/Chibi-TTS_for_M5CoreP4X): M5Stack CoreP4X（ESP32-P4）向けの C++17 実装
 
 ## ライセンス
